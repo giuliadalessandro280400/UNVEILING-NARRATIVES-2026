@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <!-- Sempre colori chiari: impedisce al telefono di scurire il sito con la modalità scura -->
   <meta name="color-scheme" content="only light">
-  <meta name="theme-color" content="#140002">
+  <meta name="theme-color" content="#e80000">
   <title>Unveiling Narratives 2026</title>
   <link rel="preload" href="fonts/beth-ellen.woff2" as="font" type="font/woff2" crossorigin>
   <style>
@@ -39,11 +39,7 @@
       width: 100vw;
       height: 100vh;
       height: 100dvh;
-      background-color: #3a1a0c;
-      background-image: url("sfondo.jpg");
-      background-size: cover;
-      background-position: center;
-      background-repeat: no-repeat;
+      background-color: rgb(232, 0, 0);
       font-family: Georgia, "Times New Roman", serif;
       user-select: none;
       -webkit-user-select: none;
@@ -320,7 +316,7 @@
       pointer-events: none;
       opacity: 0;
       transform: scale(0.85);
-      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
       transition: opacity 0.9s ease 0.6s, transform 0.9s ease 0.6s;
     }
     body.sito .logo-ovale {
@@ -333,6 +329,49 @@
 
       body.sito .logo { width: 96px; }
     }
+
+    /* Bigliettino per chi apre dal telefono: invito ad aprire dal computer */
+    .invito {
+      position: fixed;
+      left: 50%;
+      bottom: calc(84px + env(safe-area-inset-bottom));
+      z-index: 2147480001;
+      width: min(86vw, 320px);
+      box-sizing: border-box;
+      padding: 16px 18px 14px;
+      background: #fffdf8;
+      color: #5a4128;
+      font-family: Georgia, "Times New Roman", serif;
+      text-align: center;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.25);
+      transform: translate(-50%, 20px) rotate(-1.5deg);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s linear 0.5s;
+    }
+    .invito.visibile {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0) rotate(-1.5deg);
+      transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s;
+    }
+    .invito p {
+      margin: 0 0 12px;
+      font-size: 17px;
+      line-height: 1.3;
+      font-style: italic;
+    }
+    .invito .pulsanti { display: flex; gap: 8px; justify-content: center; }
+    .invito button {
+      border: none;
+      border-radius: 18px;
+      height: 36px;
+      padding: 0 14px 2px;
+      font: italic 15px/1 Georgia, "Times New Roman", serif;
+      cursor: pointer;
+    }
+    .invito .manda { background: rgb(232, 0, 0); color: #fffdf8; }
+    .invito .resta { background: none; color: #5a4128; text-decoration: underline; text-underline-offset: 3px; }
 
     /* Bordo tratteggiato quando si trascina un file sulla pagina */
     body.trascina::after {
@@ -356,6 +395,13 @@
   <div class="suggerimento">
     <span class="solo-mouse">Trascina qui le tue immagini o clicca +</span>
     <span class="solo-touch">Tocca + per aggiungere foto</span>
+  </div>
+  <div class="invito" id="invito" role="dialog" aria-label="Open on your computer">
+    <p>Best played on a big table:<br>open it on your computer.</p>
+    <div class="pulsanti">
+      <button class="manda" type="button" id="manda">send me the link</button>
+      <button class="resta" type="button" id="resta">play here</button>
+    </div>
   </div>
   <button class="riordina" type="button" id="riordina">tidy up!</button>
   <button class="aggiungi" type="button" id="aggiungi" aria-label="Aggiungi foto">+</button>
@@ -645,7 +691,7 @@
     // Ogni elemento toccato passa in primo piano e si può trascinare;
     // un secondo dito, ovunque sia, serve per ruotare e ridimensionare
     document.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".maniglia, .aggiungi, .riordina, #intro")) return;
+      if (e.target.closest(".maniglia, .aggiungi, .riordina, .invito, #intro")) return;
       if (gesto) {
         e.preventDefault();
         aggiungiPunto(e);
@@ -1146,7 +1192,49 @@
     }
     document.getElementById("riordina").addEventListener("click", riordina);
 
+    // ---------- Invito ad aprire dal computer (solo telefono, una volta sola) ----------
+    function invito() {
+      const telefono = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+      let visto = false;
+      try { visto = localStorage.getItem("invito-visto") === "1"; } catch (e) {}
+      if (!telefono || visto) return;
+
+      const box = document.getElementById("invito");
+      const manda = document.getElementById("manda");
+      const chiudi = () => {
+        box.classList.remove("visibile");
+        try { localStorage.setItem("invito-visto", "1"); } catch (e) {}
+      };
+      const link = location.href.split("#")[0];
+
+      manda.addEventListener("click", async () => {
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: "Recita · Lessico Familiare", text: "Open it on your computer", url: link });
+            chiudi();
+          } catch (e) { /* condivisione annullata: il bigliettino resta */ }
+        } else {
+          try {
+            await navigator.clipboard.writeText(link);
+            manda.textContent = "link copied!";
+            setTimeout(chiudi, 1400);
+          } catch (e) {
+            manda.textContent = link;
+          }
+        }
+      });
+      document.getElementById("resta").addEventListener("click", chiudi);
+
+      // compare poco dopo l'apertura del sipario
+      const aspetta = () => {
+        if (document.body.classList.contains("sito")) setTimeout(() => box.classList.add("visibile"), 1800);
+        else setTimeout(aspetta, 300);
+      };
+      aspetta();
+    }
+
     apertura();
+    invito();
     caricaAlbum();
     caricaSalvate();
   </script>
