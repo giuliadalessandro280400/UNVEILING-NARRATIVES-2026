@@ -146,9 +146,6 @@
       cursor: grabbing;
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12), 0 10px 24px rgba(0, 0, 0, 0.16);
     }
-    @media (max-width: 699px), (max-height: 599px) {
-      .foto { padding: 7px; }
-    }
     .foto img {
       display: block;
       height: auto;
@@ -981,19 +978,19 @@
 
     function caricaAlbum() {
       const W = window.innerWidth, H = window.innerHeight;
-      // Telefono: tutto più piccolo, per lasciare spazio libero sul tavolo
+      // Telefono: cornici in alto, foto degli oggetti in basso, persone e vestiti al centro
       const piccolo = W < 700 || H < 600;
-      const cornice = piccolo ? 14 : 24; // bordo bianco della foto, per lato 7 o 12 px
+      const cornice = 24; // bordo bianco della foto, 12 px per lato
 
-      // Persone: alte circa due terzi dello schermo (sul telefono molto meno)
-      let altezza = piccolo ? H * 0.4 : H * 2 / 3;
-      altezza = Math.min(altezza, (W * (piccolo ? 0.5 : 0.85) - cornice) / RAPPORTO_FOTO);
+      // Persone: alte circa due terzi dello schermo, senza diventare più larghe di così
+      let altezza = H * 2 / 3;
+      altezza = Math.min(altezza, (W * 0.85 - cornice) / RAPPORTO_FOTO);
       const larghezza = Math.round(altezza * RAPPORTO_FOTO);
       const totale = larghezza + cornice;
 
       // Pila delle persone a sinistra, che esce un poco dal bordo dello schermo
       const cxPila = (totale / 2 - totale * 0.09) / W;
-      const cyPila = piccolo ? 0.6 : 0.57;
+      const cyPila = piccolo ? 0.5 : 0.57;
       const angoloPila = caso(-4, 4);
 
       // La prima foto in cima alla pila
@@ -1018,8 +1015,8 @@
         nome: "oggetto",
         sorgenti: OGGETTI.map((_, i) => "cornici/oggetto-" + (i + 1) + ".webp"),
         altezze: altezzeOggetti,
-        cx: piccolo ? 0.3 : Math.max(Math.min(cxPila * W + totale * 0.38, W * 0.34), largOggetto * 0.45) / W,
-        cy: Math.max(piccolo ? 0.24 : 0.23, (altezzeOggetti[0] / 2 + (piccolo ? 80 : 10)) / H),
+        cx: piccolo ? 0.34 : Math.max(Math.min(cxPila * W + totale * 0.38, W * 0.34), largOggetto * 0.45) / W,
+        cy: piccolo ? 1 - (altezzeOggetti[0] * 0.22) / H : Math.max(0.23, (altezzeOggetti[0] / 2 + 10) / H),
         angolo: caso(-10, 10),
         scarto: 4,
         spostamento: 10
@@ -1031,8 +1028,8 @@
         nome: "cornice",
         sorgenti: CORNICI.map((_, i) => "cornici/cornice-" + (i + 1) + ".webp"),
         altezze: altezzeCornici,
-        cx: piccolo ? 0.72 : 0.56,
-        cy: Math.max(piccolo ? 0.24 : 0.27, (altezzeCornici[0] / 2 + (piccolo ? 80 : 10)) / H),
+        cx: piccolo ? 0.7 : 0.56,
+        cy: piccolo ? (altezzeCornici[0] * 0.2) / H : Math.max(0.27, (altezzeCornici[0] / 2 + 10) / H),
         angolo: caso(-8, 8),
         scarto: 5,
         spostamento: 14,
@@ -1055,10 +1052,10 @@
           dopoCaricamento(figura, img) {
             const w = img.naturalWidth * k, h = img.naturalHeight * k;
             const zonaX = piccolo
-              ? (inBasso ? [W * 0.2, W * 0.85] : [W * 0.52, W])
+              ? (inBasso ? [W * 0.3, W * 0.9] : [W * 0.5, W])
               : (inBasso ? [W * 0.3, W * 0.78] : [W * 0.66, W]);
             const zonaY = piccolo
-              ? (inBasso ? [H * 0.74, H * 0.92] : [H * 0.42, H * 0.9])
+              ? (inBasso ? [H * 0.45, H * 0.8] : [H * 0.2, H * 0.8])
               : (inBasso ? [H * 0.58, H] : [0, H]);
             const minX = zonaX[0] + w / 2, maxX = zonaX[1] - w / 2 - 8;
             const minY = zonaY[0] + h / 2 + 8, maxY = zonaY[1] - h / 2 - 8;
