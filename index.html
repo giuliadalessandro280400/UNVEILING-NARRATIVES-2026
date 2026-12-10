@@ -2,9 +2,21 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <!-- Sempre colori chiari: impedisce al telefono di scurire il sito con la modalità scura -->
+  <meta name="color-scheme" content="only light">
+  <meta name="theme-color" content="#a8783f">
   <title>Unveiling Narratives 2026</title>
   <style>
+    :root {
+      color-scheme: only light;
+    }
+
+    /* Niente riquadro grigio al tocco sui telefoni */
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
