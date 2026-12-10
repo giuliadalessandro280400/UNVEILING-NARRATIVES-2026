@@ -687,20 +687,44 @@
     const ADESIVI = Array.from({ length: 50 }, (_, i) => "album/adesivo-" + String(i + 1).padStart(2, "0") + ".webp");
     const caso = (a, b) => a + Math.random() * (b - a);
 
+    // Altezza di foto degli oggetti e cornici rispetto alla pagina dell'album
+    const OGGETTI = [0.457, 0.371, 0.438, 0.417, 0.413, 0.447];
+    const CORNICI = [0.495, 0.495, 0.512, 0.509, 0.489, 0.524];
+
+    // Un pacchetto di elementi impilati con angoli e spostamenti casuali
+    function pacchetto({ nome, sorgenti, altezze, cx, cy, angolo, scarto, spostamento, adesivo }) {
+      [...sorgenti.keys()].sort(() => Math.random() - 0.5).forEach((i) => {
+        mostra({
+          id: "album-" + nome + "-" + i,
+          album: true,
+          adesivo: !!adesivo,
+          nome,
+          src: sorgenti[i],
+          x: cx + caso(-spostamento, spostamento) / window.innerWidth,
+          y: cy + caso(-spostamento, spostamento) / window.innerHeight,
+          r: Math.round((angolo + caso(-scarto, scarto)) * 10) / 10,
+          z: ++livello,
+          dopoCaricamento(figura, img) {
+            if (altezze) this.w = Math.round(img.naturalWidth * altezze[i] / img.naturalHeight);
+          }
+        });
+      });
+    }
+
     function caricaAlbum() {
       const W = window.innerWidth, H = window.innerHeight;
       const cornice = 24; // bordo bianco della foto, 12 px per lato
 
-      // Foto: alte circa due terzi dello schermo, senza diventare più larghe di così
+      // Persone: alte circa due terzi dello schermo, senza diventare più larghe di così
       let altezza = H * 2 / 3;
       altezza = Math.min(altezza, (W * 0.85 - cornice) / RAPPORTO_FOTO);
       const larghezza = Math.round(altezza * RAPPORTO_FOTO);
       const totale = larghezza + cornice;
 
-      // Pila a sinistra, che esce un poco dal bordo dello schermo
+      // Pila delle persone a sinistra, che esce un poco dal bordo dello schermo
       const cxPila = (totale / 2 - totale * 0.09) / W;
-      const cyPila = 0.52;
-      const bordoPila = cxPila * W + totale / 2;
+      const cyPila = 0.57;
+      const angoloPila = caso(-4, 4);
 
       // La prima foto in cima alla pila
       [...FOTO_ALBUM].reverse().forEach((src, i) => {
@@ -712,15 +736,43 @@
           w: larghezza,
           x: cxPila + caso(-6, 6) / W,
           y: cyPila + caso(-6, 6) / H,
-          r: Math.round(caso(-3, 3) * 10) / 10 || 0.4,
+          r: Math.round((angoloPila + caso(-3, 3)) * 10) / 10,
           z: ++livello
         });
       });
 
-      // Adesivi alla rinfusa sulla destra, nella stessa scala delle foto
+      // Foto degli oggetti: un pacchettino in alto a sinistra, sopra la pila delle persone
+      const altezzeOggetti = OGGETTI.map((h) => h * altezza);
+      const largOggetto = altezzeOggetti[0] * 0.7 + cornice;
+      pacchetto({
+        nome: "oggetto",
+        sorgenti: OGGETTI.map((_, i) => "cornici/oggetto-" + (i + 1) + ".webp"),
+        altezze: altezzeOggetti,
+        cx: Math.max(Math.min(cxPila * W + totale * 0.38, W * 0.34), largOggetto * 0.45) / W,
+        cy: Math.max(0.23, (altezzeOggetti[0] / 2 + 10) / H),
+        angolo: caso(-10, 10),
+        scarto: 4,
+        spostamento: 10
+      });
+
+      // Cornici: un pacchetto in alto a destra, verso il centro
+      const altezzeCornici = CORNICI.map((h) => h * altezza);
+      pacchetto({
+        nome: "cornice",
+        sorgenti: CORNICI.map((_, i) => "cornici/cornice-" + (i + 1) + ".webp"),
+        altezze: altezzeCornici,
+        cx: W < 700 ? 0.6 : 0.56,
+        cy: Math.max(0.27, (altezzeCornici[0] / 2 + 10) / H),
+        angolo: caso(-8, 8),
+        scarto: 5,
+        spostamento: 14,
+        adesivo: true
+      });
+
+      // Adesivi alla rinfusa: quasi tutti a destra, alcuni sparsi in basso verso il centro
       const k = altezza / ALTEZZA_PAGINA;
-      const inizioZona = Math.min(Math.max(bordoPila + 10, W * 0.45), W * 0.6);
       [...ADESIVI].sort(() => Math.random() - 0.5).forEach((src, i) => {
+        const inBasso = Math.random() < 0.3;
         mostra({
           id: "album-adesivo-" + i,
           album: true,
@@ -728,14 +780,16 @@
           nome: "Adesivo",
           src,
           k,
-          r: Math.round(caso(-25, 25)),
+          r: Math.round(caso(-32, 32)),
           z: ++livello,
           dopoCaricamento(figura, img) {
             const w = img.naturalWidth * k, h = img.naturalHeight * k;
-            const minX = inizioZona + w / 2, maxX = W - w / 2 - 8;
-            const minY = h / 2 + 8, maxY = H - h / 2 - 8;
-            this.x = (maxX > minX ? caso(minX, maxX) : (inizioZona + W) / 2) / W;
-            this.y = (maxY > minY ? caso(minY, maxY) : H / 2) / H;
+            const zonaX = inBasso ? [W * 0.3, W * 0.78] : [W * (W < 700 ? 0.5 : 0.66), W];
+            const zonaY = inBasso ? [H * 0.58, H] : [0, H];
+            const minX = zonaX[0] + w / 2, maxX = zonaX[1] - w / 2 - 8;
+            const minY = zonaY[0] + h / 2 + 8, maxY = zonaY[1] - h / 2 - 8;
+            this.x = (maxX > minX ? caso(minX, maxX) : (zonaX[0] + zonaX[1]) / 2) / W;
+            this.y = (maxY > minY ? caso(minY, maxY) : (zonaY[0] + zonaY[1]) / 2) / H;
           }
         });
       });
