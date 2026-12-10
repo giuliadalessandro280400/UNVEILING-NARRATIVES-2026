@@ -88,6 +88,27 @@
     }
     .aggiungi:hover { transform: scale(1.06); }
 
+    /* Pulsante "tidy up!": rimette tutto a posto */
+    .riordina {
+      position: fixed;
+      right: 72px;
+      bottom: calc(22px + env(safe-area-inset-bottom));
+      z-index: 10;
+      height: 36px;
+      padding: 0 16px 2px;
+      border: none;
+      border-radius: 18px;
+      background: #fffdf8;
+      color: #5a4128;
+      font: italic 17px/1 Georgia, "Times New Roman", serif;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.15);
+      transition: transform 0.15s ease;
+    }
+    .riordina:hover { transform: scale(1.05); }
+    .riordina:active { transform: scale(0.97); }
+
     @media (hover: none) and (pointer: coarse) {
       .solo-touch { display: inline; }
       .solo-mouse { display: none; }
@@ -264,6 +285,7 @@
     <span class="solo-mouse">Trascina qui le tue immagini o clicca +</span>
     <span class="solo-touch">Tocca + per aggiungere foto</span>
   </div>
+  <button class="riordina" type="button" id="riordina">tidy up!</button>
   <button class="aggiungi" type="button" id="aggiungi" aria-label="Aggiungi foto">+</button>
   <input type="file" id="file" accept="image/*" multiple hidden>
 
@@ -435,6 +457,8 @@
         }
         foto.r = foto.r || 0;
         applica(figura, img, foto);
+        // Disposizione di partenza, per "tidy up!"
+        if (foto.album) foto.iniziale = { x: foto.x, y: foto.y, r: foto.r, w: foto.w, z: foto.z };
         figura.style.visibility = "visible";
       };
 
@@ -549,7 +573,7 @@
     // Ogni elemento toccato passa in primo piano e si può trascinare;
     // un secondo dito, ovunque sia, serve per ruotare e ridimensionare
     document.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".maniglia, .aggiungi, #intro")) return;
+      if (e.target.closest(".maniglia, .aggiungi, .riordina, #intro")) return;
       if (gesto) {
         e.preventDefault();
         aggiungiPunto(e);
@@ -985,6 +1009,40 @@
         requestAnimationFrame(fotogramma);
       });
     }
+
+    // ---------- tidy up!: foto, cornici e adesivi tornano al loro posto ----------
+    function riordina() {
+      deseleziona();
+      const liscio = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const elementi = [...document.querySelectorAll(".foto.album")]
+        .filter((f) => f._dati.foto.iniziale)
+        .sort((a, b) => a._dati.foto.iniziale.z - b._dati.foto.iniziale.z);
+
+      elementi.forEach((figura, i) => {
+        const { img, foto } = figura._dati;
+        fermaVolo(figura);
+        const da = { x: foto.x, y: foto.y, r: foto.r || 0, w: foto.w };
+        const a = foto.iniziale;
+        let dr = ((a.r - da.r) % 360 + 540) % 360 - 180;   // gira dalla parte più corta
+        foto.z = a.z;
+        figura.style.zIndex = a.z;
+        const ritardo = i * 8, durata = 750;
+        const inizio = performance.now() + ritardo;
+
+        function passo(ora) {
+          const t = Math.min(Math.max((ora - inizio) / durata, 0), 1);
+          const k = liscio(t);
+          foto.x = da.x + (a.x - da.x) * k;
+          foto.y = da.y + (a.y - da.y) * k;
+          foto.r = Math.round((da.r + dr * k) * 10) / 10;
+          foto.w = Math.round(da.w + (a.w - da.w) * k);
+          applica(figura, img, foto);
+          figura._volo = t < 1 ? requestAnimationFrame(passo) : null;
+        }
+        figura._volo = requestAnimationFrame(passo);
+      });
+    }
+    document.getElementById("riordina").addEventListener("click", riordina);
 
     apertura();
     caricaAlbum();
