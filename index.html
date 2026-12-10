@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <!-- Sempre colori chiari: impedisce al telefono di scurire il sito con la modalità scura -->
-  <meta name="color-scheme" content="only light">
+  <!-- Il sito dichiara di gestire da sé anche il tema scuro (con gli stessi colori):
+       così i browser che rispettano questa indicazione, come le versioni recenti di
+       Samsung Internet, non applicano la loro modalità scura automatica -->
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#e80000">
   <title>Unveiling Narratives 2026</title>
   <link rel="preload" href="fonts/beth-ellen.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,7 +21,15 @@
     }
 
     :root {
-      color-scheme: only light;
+      color-scheme: light dark;
+    }
+    /* Tema scuro "proprio" del sito: identico a quello chiaro */
+    @media (prefers-color-scheme: dark) {
+      html, body { background-color: rgb(232, 0, 0); color: #000; }
+      .foto:not(.adesivo) { background: #ffffff; }
+      .riordina, .aggiungi, .maniglia, .invito { background: #fffdf8; color: #5a4128; }
+      .invito .manda { background: rgb(232, 0, 0); color: #fffdf8; }
+      .invito .resta { background: none; color: #5a4128; }
     }
 
     /* Niente riquadro grigio al tocco sui telefoni */
