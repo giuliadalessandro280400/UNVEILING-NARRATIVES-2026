@@ -7,7 +7,17 @@
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#140002">
   <title>Unveiling Narratives 2026</title>
+  <link rel="preload" href="fonts/beth-ellen.woff2" as="font" type="font/woff2" crossorigin>
   <style>
+    /* Beth Ellen: lo stesso font del PDF (licenza libera SIL OFL) */
+    @font-face {
+      font-family: "Beth Ellen";
+      src: url("fonts/beth-ellen.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
     :root {
       color-scheme: only light;
     }
@@ -255,14 +265,54 @@
     .intro .ciabatte {
       position: absolute;
       left: 50%;
-      top: 54%;
+      top: var(--cy, 62%);
       transform: translate(-50%, -50%);
-      width: min(36vw, 52vh);
+      width: var(--cw, min(32vw, 44vh));
       height: auto;
       pointer-events: none;
     }
     .intro .scuro .ciabatte { filter: brightness(0.2) sepia(0.5) hue-rotate(-20deg); }
     .intro.finito { display: none; }
+
+    /* Titolo "Recita": compare quando il faro trova le ciabatte */
+    .intro .titolo {
+      position: absolute;
+      left: 50%;
+      top: var(--ry, 30%);
+      transform: translate(-50%, -50%);
+      margin: 0;
+      font-family: "Beth Ellen", cursive;
+      font-weight: 400;
+      font-size: var(--rs, 12vh);
+      line-height: 1;
+      color: #ffffff;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 1.1s ease;
+      pointer-events: none;
+    }
+    .intro.titolo-visibile .titolo { opacity: 1; }
+
+    /* Logo Lessico Familiare: grande sul sipario, poi piccolo in alto sul sito */
+    .logo {
+      position: fixed;
+      left: 50%;
+      top: 5vh;
+      width: min(24vw, 280px);
+      height: auto;
+      transform: translateX(-50%);
+      z-index: 2147480000;
+      pointer-events: none;
+      transition: top 1.3s cubic-bezier(0.65, 0, 0.35, 1), width 1.3s cubic-bezier(0.65, 0, 0.35, 1);
+    }
+    body.sito .logo {
+      top: calc(14px + env(safe-area-inset-top));
+      width: 120px;
+    }
+    @media (orientation: portrait) {
+      .logo { width: min(46vw, 240px); }
+      body.sito .logo { width: 96px; }
+    }
 
     /* Bordo tratteggiato quando si trascina un file sulla pagina */
     body.trascina::after {
@@ -276,6 +326,7 @@
   </style>
 </head>
 <body>
+  <img class="logo" src="intro/logo.png" alt="Lessico Familiare">
   <div class="intro" id="intro" aria-hidden="true">
     <div class="meta sinistra"><div class="scena"></div></div>
     <div class="meta destra"><div class="scena"></div></div>
@@ -935,7 +986,8 @@
       intro.querySelectorAll(".scena").forEach((scena) => {
         scena.innerHTML =
           '<div class="strato scuro"><img class="ciabatte" src="intro/ciabatte.webp" alt=""></div>' +
-          '<div class="strato luce"><img class="ciabatte" src="intro/ciabatte.webp" alt=""></div>';
+          '<div class="strato luce"><img class="ciabatte" src="intro/ciabatte.webp" alt=""></div>' +
+          '<p class="titolo">Recita</p>';
       });
 
       const carica = (src) => new Promise((ok) => {
@@ -944,14 +996,36 @@
         i.src = src;
       });
       const pronti = Promise.all(
-        ["intro/sipario-scuro.jpg", "intro/sipario-luce.jpg", "intro/faro.png", "intro/ciabatte.webp"].map(carica)
+        ["intro/sipario-scuro.jpg", "intro/sipario-luce.jpg", "intro/faro.png", "intro/ciabatte.webp", "intro/logo.png"]
+          .map(carica)
+          .concat(document.fonts ? [document.fonts.load('40px "Beth Ellen"').catch(() => {})] : [])
       );
       const attesaMassima = new Promise((ok) => setTimeout(ok, 5000));
+
+      // Misure di ciabatte e titolo, uguali per il faro e per la grafica
+      function misure() {
+        const W = window.innerWidth, H = window.innerHeight;
+        const orizzontale = W > H;
+        const cw = orizzontale ? Math.min(W * 0.32, H * 0.44) : Math.min(W * 0.6, H * 0.3);
+        const ch = cw * 861 / 1000;
+        const ty = H * 0.62;
+        const rs = orizzontale ? Math.min(H * 0.13, W * 0.12) : W * 0.17;
+        const ry = ty - ch / 2 - rs * 0.85;
+        intro.style.setProperty("--cw", cw + "px");
+        intro.style.setProperty("--cy", ty + "px");
+        intro.style.setProperty("--rs", rs + "px");
+        intro.style.setProperty("--ry", ry + "px");
+        return { cw, ch, tx: W / 2, ty };
+      }
+      misure();
+      window.addEventListener("resize", misure);
 
       let aperto = false;
       function apri() {
         if (aperto) return;
         aperto = true;
+        intro.classList.add("titolo-visibile");
+        document.body.classList.add("sito");
         intro.classList.add("aperto");
         setTimeout(() => intro.classList.add("finito"), 1600);
       }
@@ -959,6 +1033,7 @@
       intro.addEventListener("pointerdown", apri);
 
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        document.body.classList.add("sito");
         intro.classList.add("finito");
         return;
       }
@@ -982,9 +1057,7 @@
           const vh = lato * 0.55;
 
           // Ciabatte al centro
-          const cw = Math.min(W * 0.36, H * 0.52);
-          const ch = cw * 861 / 1000;
-          const tx = W / 2, ty = H * 0.54;
+          const { cw, ch, tx, ty } = misure();
           const th = Math.max(ch * 1.75, cw * 1.6 / RAPPORTO_FARO);
 
           let x = vx, y = vy, h = vh;
@@ -1003,7 +1076,8 @@
           intro.style.setProperty("--fh", h + "px");
           intro.style.setProperty("--fw", h * RAPPORTO_FARO + "px");
 
-          if (t > VAGA + AVVICINA + FERMO) apri();
+          if (t > VAGA + AVVICINA * 0.7) intro.classList.add("titolo-visibile");
+          if (t > VAGA + AVVICINA + FERMO + 600) apri();
           if (!intro.classList.contains("finito")) requestAnimationFrame(fotogramma);
         }
         requestAnimationFrame(fotogramma);
