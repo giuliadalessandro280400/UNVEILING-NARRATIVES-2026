@@ -298,7 +298,7 @@
       position: fixed;
       left: 50%;
       top: 5vh;
-      width: min(24vw, 280px);
+      width: var(--lw, min(15vw, 190px));
       height: auto;
       transform: translateX(-50%);
       z-index: 2147480000;
@@ -309,8 +309,28 @@
       top: calc(14px + env(safe-area-inset-top));
       width: 120px;
     }
+    /* Piccolo logo Lessico Familiare in alto a sinistra, compare quando si apre il sipario */
+    .logo-ovale {
+      position: fixed;
+      left: calc(16px + env(safe-area-inset-left));
+      top: calc(14px + env(safe-area-inset-top));
+      width: 58px;
+      height: auto;
+      z-index: 2147480000;
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(0.85);
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+      transition: opacity 0.9s ease 0.6s, transform 0.9s ease 0.6s;
+    }
+    body.sito .logo-ovale {
+      opacity: 1;
+      transform: scale(1);
+    }
+
     @media (orientation: portrait) {
-      .logo { width: min(46vw, 240px); }
+      .logo-ovale { width: 46px; }
+
       body.sito .logo { width: 96px; }
     }
 
@@ -327,6 +347,7 @@
 </head>
 <body>
   <img class="logo" src="intro/logo.png" alt="Lessico Familiare">
+  <img class="logo-ovale" src="intro/logo-lessico.png" alt="Lessico Familiare">
   <div class="intro" id="intro" aria-hidden="true">
     <div class="meta sinistra"><div class="scena"></div></div>
     <div class="meta destra"><div class="scena"></div></div>
@@ -1008,9 +1029,16 @@
         const orizzontale = W > H;
         const cw = orizzontale ? Math.min(W * 0.32, H * 0.44) : Math.min(W * 0.6, H * 0.3);
         const ch = cw * 861 / 1000;
-        const ty = H * 0.62;
-        const rs = orizzontale ? Math.min(H * 0.13, W * 0.12) : W * 0.17;
-        const ry = ty - ch / 2 - rs * 0.85;
+        let ty = H * 0.62;
+        const rs = orizzontale ? Math.min(H * 0.12, W * 0.11) : W * 0.16;
+
+        // Logo grande più piccolo, e "Recita" sempre sotto di lui con un margine sicuro
+        const lw = orizzontale ? Math.min(W * 0.15, H * 0.24, 190) : Math.min(W * 0.32, 150);
+        document.documentElement.style.setProperty("--lw", lw + "px");
+        const fondoLogo = H * 0.05 + lw * 149 / 244;
+        let ry = Math.max(ty - ch / 2 - rs * 0.85, fondoLogo + rs * 0.9 + 20);
+        // se il titolo scende, scendono anche le ciabatte
+        ty = Math.max(ty, ry + rs * 0.7 + ch / 2);
         intro.style.setProperty("--cw", cw + "px");
         intro.style.setProperty("--cy", ty + "px");
         intro.style.setProperty("--rs", rs + "px");
