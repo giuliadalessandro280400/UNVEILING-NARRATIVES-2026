@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <!-- Sempre colori chiari: impedisce al telefono di scurire il sito con la modalità scura -->
   <meta name="color-scheme" content="only light">
-  <meta name="theme-color" content="#a8783f">
+  <meta name="theme-color" content="#140002">
   <title>Unveiling Narratives 2026</title>
   <style>
     :root {
@@ -29,7 +29,7 @@
       width: 100vw;
       height: 100vh;
       height: 100dvh;
-      background-color: #a8783f;
+      background-color: #3a1a0c;
       background-image: url("sfondo.jpg");
       background-size: cover;
       background-position: center;
@@ -182,6 +182,67 @@
       background: rgba(255, 253, 248, 0.9);
     }
 
+    /* ---------- Animazione di apertura: sipario, faro e ciabatte ---------- */
+    .intro {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      --fx: 50vw; --fy: 50vh; --fw: 0px; --fh: 0px;
+    }
+    .intro .meta {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 50%;
+      overflow: hidden;
+      will-change: transform;
+      transition: transform 1.5s cubic-bezier(0.7, 0, 0.25, 1);
+    }
+    .intro .sinistra { left: 0; }
+    .intro .destra   { right: 0; }
+    .intro.aperto .sinistra { transform: translateX(-101%); }
+    .intro.aperto .destra   { transform: translateX(101%); }
+    .intro .scena {
+      background: #140002;
+      position: absolute;
+      top: 0;
+      width: 100vw;
+      height: 100%;
+    }
+    .intro .sinistra .scena { left: 0; }
+    .intro .destra .scena   { left: -50vw; }
+    .intro .strato {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+    }
+    .intro .scuro { background-image: url("intro/sipario-scuro.jpg"); }
+    /* Parte illuminata: il sipario schiarito (rosso medio circa 232, 0, 0)
+       visibile solo dentro la sagoma del faro, così le pieghe scure restano */
+    .intro .luce {
+      background-image: url("intro/sipario-luce.jpg");
+      -webkit-mask-image: url("intro/faro.png");
+      mask-image: url("intro/faro.png");
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      -webkit-mask-size: var(--fw) var(--fh);
+      mask-size: var(--fw) var(--fh);
+      -webkit-mask-position: calc(var(--fx) - var(--fw) / 2) calc(var(--fy) - var(--fh) / 2);
+      mask-position: calc(var(--fx) - var(--fw) / 2) calc(var(--fy) - var(--fh) / 2);
+    }
+    .intro .ciabatte {
+      position: absolute;
+      left: 50%;
+      top: 54%;
+      transform: translate(-50%, -50%);
+      width: min(36vw, 52vh);
+      height: auto;
+      pointer-events: none;
+    }
+    .intro .scuro .ciabatte { filter: brightness(0.2) sepia(0.5) hue-rotate(-20deg); }
+    .intro.finito { display: none; }
+
     /* Bordo tratteggiato quando si trascina un file sulla pagina */
     body.trascina::after {
       content: "";
@@ -194,6 +255,10 @@
   </style>
 </head>
 <body>
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="meta sinistra"><div class="scena"></div></div>
+    <div class="meta destra"><div class="scena"></div></div>
+  </div>
   <div class="tavolo" id="tavolo"></div>
   <div class="suggerimento">
     <span class="solo-mouse">Trascina qui le tue immagini o clicca +</span>
@@ -441,7 +506,7 @@
     // Ogni elemento toccato passa in primo piano e si può trascinare;
     // un secondo dito, ovunque sia, serve per ruotare e ridimensionare
     document.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".maniglia, .aggiungi")) return;
+      if (e.target.closest(".maniglia, .aggiungi, #intro")) return;
       if (gesto) {
         e.preventDefault();
         aggiungiPunto(e);
@@ -676,6 +741,88 @@
       });
     }
 
+    // ---------- Apertura: il faro vaga, trova le ciabatte e il sipario si apre ----------
+    function apertura() {
+      const intro = document.getElementById("intro");
+      intro.querySelectorAll(".scena").forEach((scena) => {
+        scena.innerHTML =
+          '<div class="strato scuro"><img class="ciabatte" src="intro/ciabatte.webp" alt=""></div>' +
+          '<div class="strato luce"><img class="ciabatte" src="intro/ciabatte.webp" alt=""></div>';
+      });
+
+      const carica = (src) => new Promise((ok) => {
+        const i = new Image();
+        i.onload = i.onerror = ok;
+        i.src = src;
+      });
+      const pronti = Promise.all(
+        ["intro/sipario-scuro.jpg", "intro/sipario-luce.jpg", "intro/faro.png", "intro/ciabatte.webp"].map(carica)
+      );
+      const attesaMassima = new Promise((ok) => setTimeout(ok, 5000));
+
+      let aperto = false;
+      function apri() {
+        if (aperto) return;
+        aperto = true;
+        intro.classList.add("aperto");
+        setTimeout(() => intro.classList.add("finito"), 1600);
+      }
+      // Un tocco o un clic salta l'animazione
+      intro.addEventListener("pointerdown", apri);
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        intro.classList.add("finito");
+        return;
+      }
+
+      Promise.race([pronti, attesaMassima]).then(() => {
+        const VAGA = 2000, AVVICINA = 1300, FERMO = 900;
+        const p = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
+        const RAPPORTO_FARO = 488 / 575;
+        const inizio = performance.now();
+        const liscio = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+        function fotogramma(ora) {
+          const W = window.innerWidth, H = window.innerHeight;
+          const t = ora - inizio;
+          const lato = Math.min(W, H);
+
+          // Faro che vaga
+          const s = t / 1000;
+          const vx = W * (0.5 + 0.30 * Math.sin(s * 1.9 + p[0]) + 0.10 * Math.sin(s * 3.3 + p[1]));
+          const vy = H * (0.5 + 0.26 * Math.sin(s * 1.5 + p[2]) + 0.08 * Math.sin(s * 2.9 + p[3]));
+          const vh = lato * 0.55;
+
+          // Ciabatte al centro
+          const cw = Math.min(W * 0.36, H * 0.52);
+          const ch = cw * 861 / 1000;
+          const tx = W / 2, ty = H * 0.54;
+          const th = Math.max(ch * 1.75, cw * 1.6 / RAPPORTO_FARO);
+
+          let x = vx, y = vy, h = vh;
+          if (t > VAGA) {
+            const k = liscio(Math.min((t - VAGA) / AVVICINA, 1));
+            x = vx + (tx - vx) * k;
+            y = vy + (ty - vy) * k;
+            h = vh + (th - vh) * k;
+          }
+          // il faro si accende all'inizio
+          const acceso = Math.min(t / 350, 1);
+          h *= 0.6 + 0.4 * acceso;
+
+          intro.style.setProperty("--fx", x + "px");
+          intro.style.setProperty("--fy", y + "px");
+          intro.style.setProperty("--fh", h + "px");
+          intro.style.setProperty("--fw", h * RAPPORTO_FARO + "px");
+
+          if (t > VAGA + AVVICINA + FERMO) apri();
+          if (!intro.classList.contains("finito")) requestAnimationFrame(fotogramma);
+        }
+        requestAnimationFrame(fotogramma);
+      });
+    }
+
+    apertura();
     caricaAlbum();
     caricaSalvate();
   </script>
