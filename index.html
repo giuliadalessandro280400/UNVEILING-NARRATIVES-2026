@@ -326,13 +326,56 @@
     }
 
     // ---------- Disegno: centro (in proporzione allo schermo), larghezza e rotazione ----------
+    // Un elemento può uscire quasi tutto dallo schermo, ma ne resta sempre un angolo
+    // visibile da cui riprenderlo. Restituisce true se è stato fermato al bordo.
+    function limita(figura, foto) {
+      const W = window.innerWidth, H = window.innerHeight;
+      const w = figura.offsetWidth, h = figura.offsetHeight;
+      let cx = foto.x * W, cy = foto.y * H;
+      let dx = 0, dy = 0;
+
+      if (foto.adesivo) {
+        // Adesivi e cornici: resta dentro una fetta della loro sagoma
+        const a = (foto.r || 0) * Math.PI / 180;
+        const bw = Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a));
+        const bh = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a));
+        const mx = Math.min(Math.max(bw * 0.35, 44), bw / 2);
+        const my = Math.min(Math.max(bh * 0.35, 44), bh / 2);
+        const nx = Math.min(Math.max(cx, -bw / 2 + mx), W + bw / 2 - mx);
+        const ny = Math.min(Math.max(cy, -bh / 2 + my), H + bh / 2 - my);
+        dx = nx - cx; dy = ny - cy;
+      } else {
+        // Foto: almeno un angolo resta dentro lo schermo di circa 44 px
+        const m = 44;
+        const a = (foto.r || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+        let migliore = null;
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const px = cx + (sx * w / 2) * co - (sy * h / 2) * si;
+          const py = cy + (sx * w / 2) * si + (sy * h / 2) * co;
+          const ddx = Math.min(Math.max(px, m), W - m) - px;
+          const ddy = Math.min(Math.max(py, m), H - m) - py;
+          const costo = Math.abs(ddx) + Math.abs(ddy);
+          if (!migliore || costo < migliore.costo) migliore = { ddx, ddy, costo };
+        }
+        dx = migliore.ddx; dy = migliore.ddy;
+      }
+      if (dx || dy) {
+        foto.x = (cx + dx) / W;
+        foto.y = (cy + dy) / H;
+        return true;
+      }
+      return false;
+    }
+
     function applica(figura, img, foto) {
       img.style.width = foto.w + "px";
-      const cx = Math.min(Math.max(foto.x, 0), 1) * window.innerWidth;
-      const cy = Math.min(Math.max(foto.y, 0), 1) * window.innerHeight;
+      const fermato = limita(figura, foto);
+      const cx = foto.x * window.innerWidth;
+      const cy = foto.y * window.innerHeight;
       figura.style.left = cx - figura.offsetWidth / 2 + "px";
       figura.style.top = cy - figura.offsetHeight / 2 + "px";
       figura.style.transform = "rotate(" + (foto.r || 0) + "deg)";
+      return fermato;
     }
 
     function centro(figura) {
@@ -520,9 +563,14 @@
       }
       e.preventDefault();
       const { img, foto } = figura._dati;
+      fermaVolo(figura);
       portaSopra(figura, foto);
       figura.classList.add("in-movimento");
-      gesto = { figura, img, foto, punti: new Map() };
+      gesto = {
+        figura, img, foto, punti: new Map(),
+        tracce: [{ t: performance.now(), x: e.clientX, y: e.clientY }],
+        pizzico: false
+      };
       aggiungiPunto(e);
     });
 
@@ -547,9 +595,17 @@
         foto.x = base.x + (mx - base.mx) / window.innerWidth;
         foto.y = base.y + (my - base.my) / window.innerHeight;
       }
-      foto.x = Math.min(Math.max(foto.x, 0), 1);
-      foto.y = Math.min(Math.max(foto.y, 0), 1);
       applica(figura, img, foto);
+
+      // Memorizza gli ultimi movimenti per calcolare la velocità del lancio
+      if (p.length === 1) {
+        const ora = performance.now();
+        gesto.tracce.push({ t: ora, x: p[0].x, y: p[0].y });
+        while (gesto.tracce.length > 2 && ora - gesto.tracce[0].t > 90) gesto.tracce.shift();
+      } else {
+        gesto.tracce = [];
+        gesto.pizzico = true;
+      }
     });
 
     function finePunto(e) {
@@ -559,10 +615,64 @@
       if (gesto.punti.size > 0) {
         baseGesto();
       } else {
-        gesto.figura.classList.remove("in-movimento");
-        salva(gesto.foto);
+        const { figura, img, foto, tracce, pizzico } = gesto;
+        figura.classList.remove("in-movimento");
         gesto = null;
+        // Lancio: se il dito si è staccato in movimento, la foto continua a scivolare
+        const ora = performance.now();
+        const recenti = tracce.filter((t) => ora - t.t < 120);
+        if (!pizzico && recenti.length >= 2) {
+          const a = recenti[0], b = recenti[recenti.length - 1];
+          const dt = Math.max(b.t - a.t, 8);
+          const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+          if (Math.hypot(vx, vy) > 0.45) {
+            vola(figura, img, foto, vx, vy);
+            return;
+          }
+        }
+        salva(foto);
       }
+    }
+
+    // ---------- Volo dopo il lancio, con attrito come su un tavolo ----------
+    function fermaVolo(figura) {
+      if (figura._volo) {
+        cancelAnimationFrame(figura._volo);
+        figura._volo = null;
+      }
+    }
+
+    function vola(figura, img, foto, vx, vy) {
+      const velocitaMax = 4;
+      const v = Math.hypot(vx, vy);
+      if (v > velocitaMax) { vx *= velocitaMax / v; vy *= velocitaMax / v; }
+      // un po' di rotazione, nel verso del lancio
+      let giro = Math.max(-0.05, Math.min(0.05, (vx - vy * 0.3) * 0.012)) * (Math.random() < 0.25 ? -1 : 1);
+      let prima = performance.now();
+
+      function passo(ora) {
+        const dt = Math.min(ora - prima, 32);
+        prima = ora;
+        const attrito = Math.exp(-dt / 320);
+        foto.x += vx * dt / window.innerWidth;
+        foto.y += vy * dt / window.innerHeight;
+        let r = (foto.r || 0) + giro * dt;
+        foto.r = Math.round((((r % 360) + 540) % 360 - 180) * 10) / 10;
+        const primaX = foto.x, primaY = foto.y;
+        if (applica(figura, img, foto)) {
+          // urta il bordo: si ferma lungo la direzione bloccata
+          if (foto.x !== primaX) vx = 0;
+          if (foto.y !== primaY) vy = 0;
+        }
+        vx *= attrito; vy *= attrito; giro *= attrito;
+        if (Math.hypot(vx, vy) < 0.02) {
+          figura._volo = null;
+          salva(foto);
+          return;
+        }
+        figura._volo = requestAnimationFrame(passo);
+      }
+      figura._volo = requestAnimationFrame(passo);
     }
     document.addEventListener("pointerup", finePunto);
     document.addEventListener("pointercancel", finePunto);
