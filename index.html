@@ -116,6 +116,20 @@
       -webkit-user-drag: none;
     }
 
+    /* Adesivo: figura ritagliata, senza cornice, con un'ombra che segue la sagoma */
+    .foto.adesivo {
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.18)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.10));
+    }
+    .foto.adesivo.in-movimento {
+      box-shadow: none;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.2)) drop-shadow(0 8px 14px rgba(0, 0, 0, 0.14));
+    }
+    /* Le foto e gli adesivi dell'album non si possono eliminare */
+    .foto.album .rimuovi { display: none; }
+
     /* Maniglie: compaiono solo al passaggio del mouse o quando la foto è selezionata */
     .maniglia {
       position: absolute;
@@ -211,6 +225,7 @@
     }
 
     async function salva(foto) {
+      if (foto.album) return;
       try {
         const db = await apriDb();
         db.transaction(STORE, "readwrite").objectStore(STORE).put(foto);
@@ -272,13 +287,15 @@
     // ---------- Creazione della foto ----------
     function mostra(foto) {
       const figura = document.createElement("figure");
-      figura.className = "foto";
+      figura.className = "foto" + (foto.adesivo ? " adesivo" : "") + (foto.album ? " album" : "");
       figura.style.visibility = "hidden";
 
       const img = document.createElement("img");
       img.draggable = false;
       img.alt = foto.nome || "Foto";
-      img.src = URL.createObjectURL(foto.blob);
+      img.decoding = "async";
+      img.src = foto.src || URL.createObjectURL(foto.blob);
+      figura._dati = { img, foto };
 
       const rimuovi = maniglia("rimuovi", "Rimuovi immagine", "×");
       const ruota = maniglia("ruota", "Ruota immagine", ICONA_RUOTA);
@@ -286,7 +303,7 @@
 
       rimuovi.addEventListener("pointerdown", (e) => e.stopPropagation());
       rimuovi.addEventListener("click", () => {
-        URL.revokeObjectURL(img.src);
+        if (!foto.src) URL.revokeObjectURL(img.src);
         figura.remove();
         elimina(foto.id);
         aggiornaSuggerimento();
@@ -300,6 +317,9 @@
       figura.style.zIndex = foto.z;
 
       img.onload = () => {
+        if (foto.adesivo) creaMaschera(figura, img);
+        if (!foto.w && foto.k) foto.w = Math.round(img.naturalWidth * foto.k);
+        if (foto.dopoCaricamento) foto.dopoCaricamento(figura, img);
         if (!foto.w) {
           // Dimensione iniziale: al massimo 280 px di larghezza e 340 px di altezza
           const rapporto = img.naturalWidth / img.naturalHeight;
@@ -310,8 +330,7 @@
         figura.style.visibility = "visible";
       };
 
-      figura._elimina = () => rimuovi.click();
-      rendiSpostabile(figura, img, foto);
+      figura._elimina = () => { if (!foto.album) rimuovi.click(); };
       rendiRuotabile(figura, img, foto, ruota);
       rendiScalabile(figura, img, foto, scala);
       window.addEventListener("resize", () => applica(figura, img, foto));
@@ -371,26 +390,75 @@
       baseGesto();
     }
 
-    function rendiSpostabile(figura, img, foto) {
-      figura.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (!gesto) {
-          portaSopra(figura, foto);
-          figura.classList.add("in-movimento");
-          gesto = { figura, img, foto, punti: new Map() };
-        }
-        aggiungiPunto(e);
-      });
+    // Maschera di trasparenza degli adesivi: si afferrano solo dalle parti piene
+    function creaMaschera(figura, img) {
+      try {
+        const scala = Math.min(1, 240 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * scala));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scala));
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const dati = ctx.getImageData(0, 0, c.width, c.height).data;
+        const alfa = new Uint8Array(c.width * c.height);
+        for (let i = 0; i < alfa.length; i++) alfa[i] = dati[i * 4 + 3];
+        figura._dati.maschera = { alfa, w: c.width, h: c.height };
+      } catch (e) { /* senza maschera l'adesivo si afferra da tutto il riquadro */ }
     }
 
-    // Un secondo dito appoggiato fuori dalla foto partecipa comunque al gesto
+    function pieno(figura, x, y) {
+      const m = figura._dati.maschera;
+      if (!figura.classList.contains("adesivo") || !m) return true;
+      const c = centro(figura);
+      const r = -(figura._dati.foto.r || 0) * Math.PI / 180;
+      const dx = x - c.x, dy = y - c.y;
+      const lx = dx * Math.cos(r) - dy * Math.sin(r);
+      const ly = dx * Math.sin(r) + dy * Math.cos(r);
+      const w = figura.offsetWidth, h = figura.offsetHeight;
+      const u = (lx + w / 2) / w * m.w;
+      const v = (ly + h / 2) / h * m.h;
+      // piccola tolleranza attorno al punto, utile col dito
+      const t = Math.max(1, Math.round(8 / w * m.w));
+      for (let yy = Math.floor(v) - t; yy <= Math.floor(v) + t; yy++) {
+        for (let xx = Math.floor(u) - t; xx <= Math.floor(u) + t; xx++) {
+          if (xx >= 0 && yy >= 0 && xx < m.w && yy < m.h && m.alfa[yy * m.w + xx] > 40) return true;
+        }
+      }
+      return false;
+    }
+
+    function figuraSotto(x, y) {
+      const viste = new Set();
+      for (const el of document.elementsFromPoint(x, y)) {
+        const f = el.closest && el.closest(".foto");
+        if (!f || viste.has(f)) continue;
+        viste.add(f);
+        if (pieno(f, x, y)) return f;
+      }
+      return null;
+    }
+
+    // Ogni elemento toccato passa in primo piano e si può trascinare;
+    // un secondo dito, ovunque sia, serve per ruotare e ridimensionare
     document.addEventListener("pointerdown", (e) => {
-      if (gesto && !e.target.closest(".maniglia, .aggiungi")) {
+      if (e.target.closest(".maniglia, .aggiungi")) return;
+      if (gesto) {
         e.preventDefault();
         aggiungiPunto(e);
+        return;
       }
+      if (e.button !== 0) return;
+      const figura = figuraSotto(e.clientX, e.clientY);
+      if (!figura) {
+        deseleziona();
+        return;
+      }
+      e.preventDefault();
+      const { img, foto } = figura._dati;
+      portaSopra(figura, foto);
+      figura.classList.add("in-movimento");
+      gesto = { figura, img, foto, punti: new Map() };
+      aggiungiPunto(e);
     });
 
     document.addEventListener("pointermove", (e) => {
@@ -437,7 +505,8 @@
     function limitaLarghezza(img, w) {
       const rapporto = img.naturalWidth / img.naturalHeight;
       const massimo = Math.min(window.innerWidth * 0.9, window.innerHeight * 0.9 * rapporto);
-      return Math.round(Math.min(Math.max(w, 80), Math.max(massimo, 80)));
+      const minimo = Math.min(80, img.naturalWidth, img.clientWidth || 80);
+      return Math.round(Math.min(Math.max(w, minimo), Math.max(massimo, minimo)));
     }
 
     // ---------- Rotazione ----------
@@ -484,10 +553,6 @@
       });
     }
 
-    // Clic sullo sfondo: nasconde le maniglie
-    document.addEventListener("pointerdown", (e) => {
-      if (!gesto && !e.target.closest(".foto, .aggiungi")) deseleziona();
-    });
     // Esc deseleziona, Canc elimina la foto selezionata
     document.addEventListener("keydown", (e) => {
       const sel = document.querySelector(".foto.selezionata");
@@ -550,6 +615,68 @@
       input.value = "";
     });
 
+    // ---------- Album: pila di sei foto e adesivi sparsi ----------
+    const FOTO_ALBUM = [1, 2, 3, 4, 5, 6].map((n) => "album/foto-" + n + ".webp");
+    const RAPPORTO_FOTO = 1165 / 1654;   // larghezza / altezza delle foto
+    const ALTEZZA_PAGINA = 1654;         // altezza della pagina dell'album, in pixel delle immagini
+    const ADESIVI = Array.from({ length: 50 }, (_, i) => "album/adesivo-" + String(i + 1).padStart(2, "0") + ".webp");
+    const caso = (a, b) => a + Math.random() * (b - a);
+
+    function caricaAlbum() {
+      const W = window.innerWidth, H = window.innerHeight;
+      const cornice = 24; // bordo bianco della foto, 12 px per lato
+
+      // Foto: alte circa due terzi dello schermo, senza diventare più larghe di così
+      let altezza = H * 2 / 3;
+      altezza = Math.min(altezza, (W * 0.85 - cornice) / RAPPORTO_FOTO);
+      const larghezza = Math.round(altezza * RAPPORTO_FOTO);
+      const totale = larghezza + cornice;
+
+      // Pila a sinistra, che esce un poco dal bordo dello schermo
+      const cxPila = (totale / 2 - totale * 0.09) / W;
+      const cyPila = 0.52;
+      const bordoPila = cxPila * W + totale / 2;
+
+      // La prima foto in cima alla pila
+      [...FOTO_ALBUM].reverse().forEach((src, i) => {
+        mostra({
+          id: "album-foto-" + i,
+          album: true,
+          nome: "Personaggio",
+          src,
+          w: larghezza,
+          x: cxPila + caso(-6, 6) / W,
+          y: cyPila + caso(-6, 6) / H,
+          r: Math.round(caso(-3, 3) * 10) / 10 || 0.4,
+          z: ++livello
+        });
+      });
+
+      // Adesivi alla rinfusa sulla destra, nella stessa scala delle foto
+      const k = altezza / ALTEZZA_PAGINA;
+      const inizioZona = Math.min(Math.max(bordoPila + 10, W * 0.45), W * 0.6);
+      [...ADESIVI].sort(() => Math.random() - 0.5).forEach((src, i) => {
+        mostra({
+          id: "album-adesivo-" + i,
+          album: true,
+          adesivo: true,
+          nome: "Adesivo",
+          src,
+          k,
+          r: Math.round(caso(-25, 25)),
+          z: ++livello,
+          dopoCaricamento(figura, img) {
+            const w = img.naturalWidth * k, h = img.naturalHeight * k;
+            const minX = inizioZona + w / 2, maxX = W - w / 2 - 8;
+            const minY = h / 2 + 8, maxY = H - h / 2 - 8;
+            this.x = (maxX > minX ? caso(minX, maxX) : (inizioZona + W) / 2) / W;
+            this.y = (maxY > minY ? caso(minY, maxY) : H / 2) / H;
+          }
+        });
+      });
+    }
+
+    caricaAlbum();
     caricaSalvate();
   </script>
 </body>
